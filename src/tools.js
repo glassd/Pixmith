@@ -5,6 +5,7 @@ import path from "node:path";
 import { normalizeSize } from "./config.js";
 import {
   BACKGROUNDS,
+  IMAGE_TOOL_UNAVAILABLE_NEXT_STEP,
   PixmithError,
   STAGE_LABELS,
   assertOutputDirAllowed,
@@ -54,7 +55,7 @@ const ERROR_SCHEMA = {
     kind: {
       type: "string",
       description:
-        "Machine-readable kind, e.g. bad_request, usage_limit, credits_confirmation_needed, not_signed_in, timeout, generation_failed.",
+        "Machine-readable kind, e.g. bad_request, usage_limit, credits_confirmation_needed, not_signed_in, image_tool_unavailable, timeout, generation_failed.",
     },
     message: { type: "string" },
     next_step: { type: "string", description: "What the user can do about it." },
@@ -525,8 +526,8 @@ export function createTools({
     description:
       "Check whether Pixmith can make images, without making one (uses no plan quota): whether Codex is installed and its " +
       "version, whether it is signed in with the ChatGPT account, how much of the plan's usage is left, whether the output " +
-      "folder is writable, and jobs in progress. Use it when the user asks about setup or usage, or after a binary_missing " +
-      "or not_signed_in error. Each problem found comes with what to do about it.",
+      "folder is writable, and jobs in progress. Use it when the user asks about setup or usage, or after a binary_missing, " +
+      "not_signed_in or image_tool_unavailable error. Each problem found comes with what to do about it.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     ...outputSchema(STATUS_OUTPUT_SCHEMA),
   };
@@ -1297,6 +1298,7 @@ const NEXT_STEPS = {
   dir_not_allowed:
     "Save into one of the allowed folders, or leave output_dir out. Only the user can allow another folder, by adding it to PIXMITH_ALLOWED_DIRS.",
   timeout: "Retry, use a smaller size, or raise PIXMITH_TIMEOUT_MS.",
+  image_tool_unavailable: IMAGE_TOOL_UNAVAILABLE_NEXT_STEP,
   generation_failed: "If the request was refused, rephrase the prompt; otherwise retry.",
   no_output:
     'Retry once. If it keeps failing, call pixmith_status, and run `codex exec "hello"` to check that Codex itself works.',

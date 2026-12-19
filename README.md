@@ -322,11 +322,14 @@ Running on Node 22.12.0 (darwin).
 
 It runs `codex --version` and `codex login status` (neither starts a session) and reads
 the latest plan-usage figures. Problems it reports: Codex not found, not signed in, the
-plan's limit reached, an unwritable output folder. Warnings cover settings that were
-ignored, a stale `CODEX_BIN`, and a Codex signed in with an **API key**, which bills
-images to that API account instead of the ChatGPT plan. Pixmith never reads Codex's
-credentials: with a Codex too old to have `login status`, it only checks whether the
-credentials file exists.
+plan's limit reached, an unwritable output folder, and a Codex that
+[offered no image tool](#troubleshooting) to the last image job. Only a real job can
+show that last one, so it is reported after such a failure, until the Codex sign-in
+changes or an image succeeds. Warnings cover settings that were ignored, a stale
+`CODEX_BIN`, and a Codex signed in with an **API key**, which bills images to that API
+account instead of the ChatGPT plan. Pixmith never reads Codex's credentials: it only
+checks whether the credentials file exists (with a Codex too old to have `login status`)
+and when it last changed (to tell whether the sign-in changed).
 
 ### Backgrounds
 
@@ -433,7 +436,7 @@ script can read the outcome without parsing text. `generate_image`, `edit_image`
   adds `source_image`.
 - A failure has `status: "error"` and an `error` object with a machine-readable `kind`
   (`bad_request`, `usage_limit`, `credits_confirmation_needed`, `not_signed_in`,
-  `timeout`, …), the `message`, and usually a `next_step`.
+  `image_tool_unavailable`, `timeout`, …), the `message`, and usually a `next_step`.
 - A finished image also reports the `background` asked for and `has_alpha`, whether the
   PNG has an alpha channel.
 - A call with `variants` above 1 returns `job_ids` and a `variants` array holding each
@@ -698,6 +701,7 @@ plan usage and the output folder, and says what to do about each problem it find
 | `[not_signed_in]`                    | Sign in to Codex (ChatGPT account) or configure an API key, then retry.     |
 | `[dir_not_allowed]`                  | `output_dir` is outside `PIXMITH_ALLOWED_DIRS`. Save into an allowed folder (or leave `output_dir` out), or add the folder to `PIXMITH_ALLOWED_DIRS` in your MCP client's config. |
 | `[timeout]`                          | Large image or slow service — raise `PIXMITH_TIMEOUT_MS`.                    |
+| `[image_tool_unavailable]`           | Codex ran, but its session had no image generation tool, so retrying or rephrasing won't help. This happens when Codex is signed in to a ChatGPT account whose plan doesn't offer image generation in Codex (seen with a free account). Sign in with the right account (`codex logout`, then `codex login`) or configure an API key. If the account is right, update Codex and check that `codex features list` shows `image_generation` as `true`. `pixmith_status` shows the plan, and keeps reporting the problem until the sign-in changes or an image succeeds. |
 | `[usage_limit]`                      | Your ChatGPT plan's image/Codex limit was reached. Retry after it resets, or add credits. |
 | `[credits_confirmation_needed]`      | The plan limit is used up and the job would run on paid credits. Tell the assistant whether to continue; see [plan usage and credits](#plan-usage-and-credits). |
 | `[generation_failed]` / `[no_output]`| Codex ran but produced nothing; see the `Detail:` stderr tail in the error. |

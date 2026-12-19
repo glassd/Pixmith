@@ -115,6 +115,22 @@ process.stdin.on("end", () => {
     setTimeout(() => process.stdout.write(line.subarray(cut)), 100);
     return;
   }
+  if (mode === "no-image-tool") {
+    // A session without the image tool, as recorded from a real run: the fast
+    // path's script fails, then the agent reports it in its own words.
+    emit({
+      type: "item.completed",
+      item: {
+        id: "item_1",
+        type: "custom_tool_call",
+        output: "Script failed\nScript error:\nTypeError: tools.image_gen__imagegen is not a function",
+      },
+    });
+    const said = "ERROR: The built-in image generation tool is unavailable.";
+    emit({ type: "item.completed", item: { id: "item_2", type: "agent_message", text: said } });
+    fs.writeFileSync(lastMsg, said);
+    return;
+  }
   if (mode === "refuse") {
     // Like the fast path's `cat` of the prompt file: the prompt travels in the event stream.
     emit({ type: "item.completed", item: { id: "item_0", type: "command_execution", aggregated_output: stdin } });
