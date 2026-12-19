@@ -24,7 +24,8 @@ process.env.PIXMITH_FAST_PROMPT = "true";
 process.env.PIXMITH_CODEX_MODEL = "gpt-test-mini";
 process.env.PIXMITH_CODEX_EFFORT = "low";
 
-const { generateImage, listRolloutLogs, runCodexCommand, writeMetadata } = await import("../src/codex.js");
+const { generateImage, lastImageToolFailure, listRolloutLogs, runCodexCommand, writeMetadata } =
+  await import("../src/codex.js");
 const { checkStatus } = await import("../src/status.js");
 const { config } = await import("../src/config.js");
 const { readUsage } = await import("../src/usage.js");
@@ -533,3 +534,27 @@ test(
     assert.equal(stillAlive, false, "the launcher's child must be stopped too");
   },
 );
+
+test("generateImage: a Codex session without the image tool gets its own error, which pixmith_status repeats", async () => {
+  await reset();
+  process.env.FAKE_MODE = "no-image-tool";
+  const before = Date.now();
+  await assert.rejects(
+    generateImage({ prompt: "a fox" }),
+    (e) => e.kind === "image_tool_unavailable" && /did not offer its image generation tool/.test(e.message),
+  );
+  assert.ok(lastImageToolFailure().at >= before);
+
+  const usage = { at: Date.now(), plan: "free", windows: [], credits: null, reachedType: null };
+  const status = () => checkStatus({ config, runCommand: runCodexCommand, readUsage: async () => usage });
+  const problem = (await status()).problems.find((p) => p.kind === "image_tool_unavailable");
+  assert.match(problem.message, /plan is reported as "free"/);
+  assert.match(problem.next_step, /codex login/);
+
+  // The next image that succeeds settles it.
+  process.env.FAKE_MODE = "ok";
+  await generateImage({ prompt: "a fox" });
+  assert.equal(lastImageToolFailure(), null);
+  assert.ok(!(await status()).problems.some((p) => p.kind === "image_tool_unavailable"));
+  await reset();
+});

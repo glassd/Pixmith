@@ -10,6 +10,7 @@ import {
   cmdShellCommand,
   commandNotFound,
   detectAuthFailure,
+  detectImageToolUnavailable,
   detectImageType,
   detectUsageLimit,
   extractBase64Png,
@@ -388,4 +389,27 @@ test("commandNotFound: cmd.exe's way of saying the command doesn't exist", () =>
   assert.equal(commandNotFound("", 9009), true);
   assert.equal(commandNotFound("error: something else", 1), false);
   assert.equal(commandNotFound(undefined, 0), false);
+});
+
+test("detectImageToolUnavailable: a session without the image tool, however the agent words it", () => {
+  // What a real session without the tool reported.
+  assert.ok(detectImageToolUnavailable("The built-in image generation tool is unavailable."));
+  assert.ok(detectImageToolUnavailable("IMAGE_TOOL_UNAVAILABLE"));
+  assert.ok(detectImageToolUnavailable("image_gen is not available in this session"));
+  assert.ok(detectImageToolUnavailable("I do not have an image_gen tool"));
+  // The fast path's script error, with no usable reason from the agent.
+  assert.ok(detectImageToolUnavailable("", "TypeError: tools.image_gen__imagegen is not a function"));
+  assert.ok(detectImageToolUnavailable(null, null, "image_gen is not a function"));
+
+  // Refusals and other failures are not a missing tool.
+  assert.ok(!detectImageToolUnavailable("content policy"));
+  assert.ok(!detectImageToolUnavailable("Image generation is not available for this request due to content policy"));
+  assert.ok(!detectImageToolUnavailable("The image could not be generated"));
+  assert.ok(!detectImageToolUnavailable(""));
+  // Pixmith's own prompt, echoed back in the event stream, names the tool and the marker.
+  assert.ok(!detectImageToolUnavailable("content policy", buildPrompt("a fox", "auto", { promptFile: "/tmp/p.txt" })));
+});
+
+test("buildPrompt: asks for a fixed reason when the session has no image tool", () => {
+  assert.match(buildPrompt("a fox", "auto"), /no image_gen tool in this session[^\n]*\nERROR: IMAGE_TOOL_UNAVAILABLE$/);
 });

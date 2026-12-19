@@ -175,3 +175,36 @@ test("checkStatus: Codex's duplicate copies are counted from the history", async
     await t.cleanup();
   }
 });
+
+test("checkStatus: repeats a missing image tool until the Codex sign-in changes", async () => {
+  const { config, runCommand, cleanup } = await setup();
+  try {
+    const now = Date.now();
+    const failed = { at: now - 5 * 60_000 };
+    const check = (extra = {}) =>
+      checkStatus({ config, runCommand, readUsage: async () => USAGE(10), imageToolFailure: failed, now, ...extra });
+
+    const r = await check();
+    assert.equal(r.status, "problems");
+    const [problem] = r.problems;
+    assert.equal(problem.kind, "image_tool_unavailable");
+    assert.match(problem.message, /5 min ago/);
+    assert.match(problem.message, /plan is reported as "plus"/);
+    assert.match(problem.next_step, /codex logout/);
+
+    // Credentials older than the failure: the same account, so still a problem.
+    await fs.mkdir(config.codexHome, { recursive: true });
+    const auth = path.join(config.codexHome, "auth.json");
+    await fs.writeFile(auth, "{}");
+    await fs.utimes(auth, new Date(failed.at - 60_000), new Date(failed.at - 60_000));
+    assert.equal((await check()).problems.length, 1);
+
+    // Signed in again since: the failure no longer says anything.
+    await fs.utimes(auth, new Date(now), new Date(now));
+    assert.equal((await check()).status, "ready");
+    // And with no such failure there is nothing to report.
+    assert.equal((await check({ imageToolFailure: null })).status, "ready");
+  } finally {
+    await cleanup();
+  }
+});

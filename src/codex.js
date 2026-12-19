@@ -178,6 +178,8 @@ export function buildPrompt(
     "DONE",
     "If you cannot generate it, your final message must instead start with:",
     "ERROR: <short reason>",
+    "If there is no image_gen tool in this session at all, your final message must be exactly:",
+    `ERROR: ${IMAGE_TOOL_UNAVAILABLE_MARKER}`,
   );
   return lines.join("\n");
 }
@@ -781,6 +783,48 @@ export function detectAuthFailure(...texts) {
   return AUTH_PHRASES.some((p) => hay.includes(p));
 }
 
+/** The reason the prompt asks the agent to report when its session has no image_gen tool. */
+export const IMAGE_TOOL_UNAVAILABLE_MARKER = "IMAGE_TOOL_UNAVAILABLE";
+
+/** What the user can do when Codex offers no image tool; shared by the error and pixmith_status. */
+export const IMAGE_TOOL_UNAVAILABLE_NEXT_STEP =
+  "Retrying or rephrasing will not help. Check which account Codex is signed in to (pixmith_status shows its plan): " +
+  "sign in with a ChatGPT account whose plan includes image generation in Codex (`codex logout`, then `codex login`), " +
+  "or set Codex up with an OpenAI API key. If the account is right, update Codex and check that " +
+  "`codex features list` shows image_generation as true (`codex features enable image_generation` turns it on).";
+
+const IMAGE_TOOL_NAME = /\bimage_?gen\w*/i;
+const IMAGE_TOOL_PHRASE = /\bimage[ -]generation\b[^.\n]*\b(tool|skill|function)\b/i;
+const NOT_THERE =
+  /unavailable|not (available|exposed|provided|present|accessible|enabled|found|offered)|(isn't|aren't) available|(does|do)(n't| not) (exist|have)|no access|missing/i;
+// The fast path calls the tool from a script; without the tool that script
+// fails with "TypeError: tools.image_gen__imagegen is not a function".
+const IMAGE_TOOL_NOT_A_FUNCTION = /\bimage_?gen\w*(\s+is)? not a function/i;
+
+/**
+ * Did the run fail because this Codex session has no image generation tool
+ * (seen when Codex is signed in to a ChatGPT account whose plan does not offer
+ * it)? `reason` is the agent's own ERROR: line; `outputs` are Codex's event
+ * stream and agent messages, searched only for the script error above, which
+ * an echoed image prompt cannot contain by accident. Only consulted when no
+ * image was produced.
+ */
+export function detectImageToolUnavailable(reason, ...outputs) {
+  const r = String(reason ?? "");
+  if (r.includes(IMAGE_TOOL_UNAVAILABLE_MARKER)) return true;
+  if ((IMAGE_TOOL_NAME.test(r) || IMAGE_TOOL_PHRASE.test(r)) && NOT_THERE.test(r)) return true;
+  return outputs.some((t) => IMAGE_TOOL_NOT_A_FUNCTION.test(String(t ?? "")));
+}
+
+// The most recent job that failed for want of the image tool, kept so that
+// pixmith_status can say so. Cleared by the next image that succeeds.
+let imageToolFailure = null;
+
+/** `{ at }` (ms since the epoch) of the last such failure in this process, or null. */
+export function lastImageToolFailure() {
+  return imageToolFailure;
+}
+
 /**
  * Did the shell report that the command doesn't exist? A Windows .cmd shim, or
  * a bare `codex` on PATH, runs through cmd.exe, so a missing Codex shows up as
@@ -1093,6 +1137,7 @@ export async function generateImage({
       ) {
         codexHomeCopy = null;
       }
+      imageToolFailure = null;
       return {
         path: path.resolve(finalPath),
         size,
@@ -1142,6 +1187,14 @@ export async function generateImage({
 
   // The agent's own refusal first: it means Codex was running and signed in.
   const marker = parseMarker(lastMessage) || parseMarker(agentText) || parseMarker(stdout);
+  if (detectImageToolUnavailable(marker?.ok === false ? marker.reason : "", stdout, agentText)) {
+    imageToolFailure = { at: Date.now() };
+    throw new PixmithError(
+      "image_tool_unavailable",
+      "Codex did not offer its image generation tool to this session, so it cannot make images with the current sign-in.",
+      tail(stderr),
+    );
+  }
   if (marker && marker.ok === false) {
     throw new PixmithError("generation_failed", `Codex reported a generation failure: ${marker.reason}`, tail(stderr));
   }

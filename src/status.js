@@ -1,7 +1,7 @@
 import { constants, promises as fs } from "node:fs";
 import path from "node:path";
 
-import { commandNotFound, runCodexCommand } from "./codex.js";
+import { commandNotFound, IMAGE_TOOL_UNAVAILABLE_NEXT_STEP, lastImageToolFailure, runCodexCommand } from "./codex.js";
 import { codexCopyStats } from "./prune.js";
 import { limitReached, usageSummary } from "./usage.js";
 
@@ -9,7 +9,8 @@ import { limitReached, usageSummary } from "./usage.js";
 // without making one. It runs `codex --version` and `codex login status` (which
 // cost no plan usage), reads the latest plan-usage snapshot, and checks the
 // folders Pixmith writes to. It never reads Codex's credentials: at most it
-// checks that the credentials file exists, when Codex cannot say.
+// checks that the credentials file exists, when Codex cannot say, and when it
+// last changed, to tell whether the sign-in changed since a failed job.
 
 /** "codex-cli 0.46.0" -> "0.46.0"; null when there is no version in the text. */
 export function parseCodexVersion(text) {
@@ -34,6 +35,15 @@ export function parseLoginStatus({ code, stdout, stderr, error }) {
   if (text.includes("chatgpt")) return "chatgpt";
   if (text.includes("api key")) return "api_key";
   return /(logged|signed) in/.test(text) ? "signed_in" : "unknown";
+}
+
+/** When `p` last changed, in ms since the epoch; null when it cannot be read. */
+async function modifiedAt(p) {
+  try {
+    return (await fs.stat(p)).mtimeMs;
+  } catch {
+    return null;
+  }
 }
 
 async function exists(p) {
@@ -68,6 +78,8 @@ export async function checkStatus({
   readUsage = async () => null,
   runCommand = runCodexCommand,
   history = null,
+  imageToolFailure = lastImageToolFailure(),
+  now = Date.now(),
 }) {
   const [versionRun, loginRun, usage, outputOk, stateOk, codexCopies] = await Promise.all([
     runCommand(["--version"]),
@@ -136,6 +148,25 @@ export async function checkStatus({
     );
   } else if (signIn.state === "unknown" && !missing) {
     warnings.push(signIn.detail || "Could not tell whether Codex is signed in.");
+  }
+
+  // ---- did Codex offer its image tool? Only a real job can tell, so this
+  // reports the last job that failed for want of it. A sign-in rewrites Codex's
+  // credentials file, so a file newer than the failure means the account may
+  // have changed and the failure no longer says anything. (The file's date is
+  // all that is looked at; its contents are never read.)
+  if (imageToolFailure && !missing && signIn.state !== "signed_out") {
+    const signedInAt = await modifiedAt(path.join(config.codexHome, "auth.json"));
+    if (!(signedInAt > imageToolFailure.at)) {
+      const minutes = Math.max(0, Math.round((now - imageToolFailure.at) / 60_000));
+      const when = minutes < 1 ? "moments ago" : `${minutes} min ago`;
+      const plan = usage?.plan ? ` The account's ChatGPT plan is reported as "${usage.plan}".` : "";
+      problems.push({
+        kind: "image_tool_unavailable",
+        message: `The last image job (${when}) failed because Codex did not offer its image generation tool, and the Codex sign-in has not changed since.${plan}`,
+        next_step: IMAGE_TOOL_UNAVAILABLE_NEXT_STEP,
+      });
+    }
   }
 
   // ---- plan usage
