@@ -44,6 +44,22 @@ test("no root .mcp.json: it would load as a broken project server when the repo 
   await assert.rejects(fs.access(path.join(ROOT, ".mcp.json")));
 });
 
+test(".gitattributes converts no line endings, so installed files match what the plugin directory validated", async () => {
+  const lines = (await fs.readFile(path.join(ROOT, ".gitattributes"), "utf8")).split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    const attrs = line.trim().split(/\s+/).slice(1);
+    const converts = attrs.some((a) => /^(text(=.*)?|eol=.*|crlf)$/.test(a));
+    assert.ok(
+      !converts || attrs.includes("eol=lf"),
+      `"${line}": use eol=lf or -text; the directory refuses other rules`,
+    );
+  }
+  // With "-text" the shim's bytes are stored as committed; cmd.exe wants CRLF.
+  const shim = await fs.readFile(path.join(ROOT, "fixtures/fake-codex.cmd"), "utf8");
+  assert.ok(shim.includes("\r\n") && !/[^\r]\n/.test(shim), "fake-codex.cmd must be committed with CRLF line endings");
+});
+
 test("skills: portable frontmatter with a name matching the folder and a description under 1024 characters", async () => {
   const dirs = await fs.readdir(path.join(ROOT, "skills"));
   assert.ok(dirs.length >= 2);
