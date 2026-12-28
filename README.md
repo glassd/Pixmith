@@ -210,8 +210,29 @@ cd Pixmith
 npm install
 ```
 
-then [register it](#register-pixmith-as-a-connector-in-your-mcp-client) with the path
-to `src/index.js`.
+then register it with one command:
+
+```bash
+npm run setup
+```
+
+It finds Codex (or takes `--codex <path>`), checks that it runs and is signed in, shows
+the entry it is about to write, and asks before adding it to Claude Desktop's config,
+keeping a backup of the old one. The entry uses absolute paths for Node and Codex and a
+`PATH` that holds both, because an app started from the Dock does not get your shell's
+`PATH` and an npm-installed Codex is a Node script.
+
+| Option            | Meaning                                                       |
+|-------------------|---------------------------------------------------------------|
+| `--codex <path>`  | The Codex binary. Default: found automatically, or asked for  |
+| `--output <dir>`  | Where images are saved. Default: `~/Pictures/Pixmith`         |
+| `--client <name>` | `desktop` (default), `code` (Claude Code), `both`, or `print` |
+| `--name <name>`   | The server's name in the client. Default: `pixmith`           |
+| `--yes`           | Do not ask before writing                                     |
+| `--dry-run`       | Show what would be written and change nothing                 |
+
+Or [register it by hand](#register-pixmith-as-a-connector-in-your-mcp-client) with the
+path to `src/index.js`.
 
 **Where files go.** Run from a git checkout, Pixmith keeps images in `images/` and its
 own state in `.pixmith/` inside the project, as before. Installed as a bundle or from
