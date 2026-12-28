@@ -316,7 +316,7 @@ Signed in: yes, with a ChatGPT account
 Plan usage: 12% of the 5-hour limit (resets at 18:40), 3% of the weekly limit (resets Mon at 09:00).
 Output folder: /Users/you/Pixmith/images (writable)
 Jobs: 0 running, 0 queued
-Settings: up to 1 job at a time, 45s wait window, 300s timeout, sandbox workspace-write, credits policy "ask"
+Settings: up to 1 job at a time, 45s wait window, 300s timeout, sandbox read-only, credits policy "ask"
 Running on Node 22.12.0 (darwin).
 ```
 
@@ -596,7 +596,7 @@ Claude Code; its zip is attached as well for anyone who wants it elsewhere.
 | Variable                   | Default                                              | Purpose                                                          |
 |----------------------------|------------------------------------------------------|------------------------------------------------------------------|
 | `CODEX_BIN`                | auto-detected, else `codex` on `PATH`                | Path to the Codex binary. Set this if auto-detection misses (e.g. `CODEX_BIN=C:/Users/you/AppData/Local/Programs/codex/codex.exe`). |
-| `PIXMITH_SANDBOX`          | `workspace-write`                                    | Sandbox policy passed to `codex exec` when the OS sandbox is used: `read-only`, `workspace-write` or `danger-full-access`. Anything else is ignored with a startup warning. |
+| `PIXMITH_SANDBOX`          | `read-only`                                          | Sandbox policy passed to `codex exec` when the OS sandbox is used: `read-only`, `workspace-write` or `danger-full-access`. Pixmith saves the image itself, so the agent needs no write access; with `workspace-write` the output folder is also made writable for it. Anything else is ignored with a startup warning. |
 | `PIXMITH_BYPASS_SANDBOX`   | `true` on Windows, else `false`                      | Run Codex without its OS sandbox. Codex sandboxing is macOS/Linux only (Seatbelt/Landlock); on Windows it blocks the file-save, so Pixmith bypasses it there. Set `true`/`false` to override. |
 | `PIXMITH_POLL_WAIT_MS`     | `45000` (45s)                                        | The wait window: the longest any single tool call waits for a job (2s–55s). Lower it if your MCP client's request timeout is under ~60s. |
 | `PIXMITH_EARLY_EXIT`       | `true`                                               | Stop Codex as soon as the finished PNG is on disk instead of waiting for the agent's closing turn (saves ~4–7s and the tokens of re-uploading the image). |
@@ -726,8 +726,8 @@ plan usage and the output folder, and says what to do about each problem it find
 - Pixmith never reads, prints, or commits Codex auth tokens (e.g. `~/.codex/auth.json`).
 - `node_modules/`, generated images, and any `.env`/`auth.json`/key files are
   git-ignored.
-- On macOS and Linux, Codex runs with the `workspace-write` sandbox scoped to the
-  output directory. **On Windows there is no OS sandbox** (Codex's Seatbelt/Landlock
+- On macOS and Linux, Codex runs in its `read-only` sandbox: the agent can read files
+  but cannot change any, and Pixmith copies the finished image out itself. **On Windows there is no OS sandbox** (Codex's Seatbelt/Landlock
   sandboxing is Unix-only), so Pixmith runs Codex unsandboxed there by default. The
   agent is instructed not to run shell commands, but that is a prompt, not a policy.
   Treat image prompts there as able to reach a shell, and only pass prompts you trust.
@@ -742,8 +742,8 @@ plan usage and the output folder, and says what to do about each problem it find
 - `output_dir` must be an absolute path; relative paths are rejected so the MCP
   client's working directory never decides where files land.
 - `output_dir` is chosen by the model, which can be steered by text it reads (a web
-  page, a document). By default any absolute folder is accepted, and on macOS and Linux
-  it is also made writable for Codex's sandbox. Set **`PIXMITH_ALLOWED_DIRS`** to limit
+  page, a document). By default any absolute folder is accepted (and with
+  `PIXMITH_SANDBOX=workspace-write` it is also made writable for Codex's sandbox). Set **`PIXMITH_ALLOWED_DIRS`** to limit
   it to folders you choose: anything outside them is refused before a job starts, with
   symlinks resolved so a link inside an allowed folder cannot lead out of it.
   `pixmith_status` shows the folders in effect.

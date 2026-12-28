@@ -233,7 +233,9 @@ export const config = {
   codexCandidates: codexCandidates(),
 
   // Sandbox policy passed to `codex exec` (when the OS sandbox is in use).
-  sandbox: envChoice("PIXMITH_SANDBOX", ["read-only", "workspace-write", "danger-full-access"], "workspace-write"),
+  // Read-only is enough: image_gen saves its PNG into CODEX_HOME itself and
+  // Pixmith copies it out, so the agent never needs to write anything.
+  sandbox: envChoice("PIXMITH_SANDBOX", ["read-only", "workspace-write", "danger-full-access"], "read-only"),
 
   // Bypass Codex's OS sandbox entirely. Codex sandboxing is implemented with
   // macOS Seatbelt / Linux Landlock and has no Windows equivalent, so on Windows

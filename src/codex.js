@@ -953,9 +953,7 @@ export async function generateImage({
   // Sandbox vs. bypass. Codex's OS sandbox (Seatbelt/Landlock) is macOS/Linux
   // only; on Windows it has no equivalent and blocks the file-save, so we run
   // unsandboxed there (see config.bypassSandbox).
-  const sandboxArgs = config.bypassSandbox
-    ? ["--dangerously-bypass-approvals-and-sandbox"]
-    : ["-s", config.sandbox, "--add-dir", destDir];
+  const sandboxArgs = sandboxFlags(config, destDir);
 
   // Note: the prompt is passed via stdin (the "-" sentinel), NOT as a CLI arg.
   // It's a large multi-line string and embedding it in an argv that may pass
@@ -1217,6 +1215,16 @@ export async function generateImage({
       `session logs (${path.join(config.codexHome, "sessions")}). The generation may have been refused or failed.`,
     tail(stderr) || tail(stdout),
   );
+}
+
+/**
+ * The `codex exec` flags for the sandbox. The output folder is made writable
+ * only for a sandbox that allows writing at all: with read-only (the default)
+ * the agent can change nothing on disk, and Pixmith saves the image itself.
+ */
+export function sandboxFlags({ bypassSandbox, sandbox }, destDir) {
+  if (bypassSandbox) return ["--dangerously-bypass-approvals-and-sandbox"];
+  return sandbox === "read-only" ? ["-s", sandbox] : ["-s", sandbox, "--add-dir", destDir];
 }
 
 /** Did this Codex build refuse the `--json` flag (an argument-parsing failure, before any session started)? */
