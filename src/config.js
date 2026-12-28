@@ -182,10 +182,42 @@ function codexCandidates() {
       // PATH, so a bare `codex` would not resolve there.
       path.join(HOME, ".local/bin/codex"),
       path.join(HOME, "bin/codex"),
+      ...versionManagerCandidates(),
     ];
   }
   // linux and others
-  return ["/usr/local/bin/codex", "/usr/bin/codex", path.join(HOME, ".local/bin/codex"), path.join(HOME, "bin/codex")];
+  return [
+    "/usr/local/bin/codex",
+    "/usr/bin/codex",
+    path.join(HOME, ".local/bin/codex"),
+    path.join(HOME, "bin/codex"),
+    ...versionManagerCandidates(),
+  ];
+}
+
+/**
+ * Codex installed with `npm install -g @openai/codex` under a Node version
+ * manager lives in that manager's own folder, which no fixed list can name and
+ * which an app launched from the Dock does not have on PATH. Newest Node first.
+ */
+export function versionManagerCandidates(home = HOME, env = process.env, readdir = fssync.readdirSync) {
+  const exe = process.platform === "win32" ? "codex.cmd" : "codex";
+  const newestFirst = (a, b) => b.localeCompare(a, undefined, { numeric: true });
+  const out = [];
+  const scan = (root, sub) => {
+    let names;
+    try {
+      names = readdir(root);
+    } catch {
+      return;
+    }
+    for (const name of names.sort(newestFirst)) out.push(path.join(root, name, ...sub, exe));
+  };
+  scan(path.join(env.NVM_DIR || path.join(home, ".nvm"), "versions", "node"), ["bin"]);
+  scan(path.join(home, ".local", "share", "fnm", "node-versions"), ["installation", "bin"]);
+  scan(path.join(home, "Library", "Application Support", "fnm", "node-versions"), ["installation", "bin"]);
+  out.push(path.join(home, ".volta", "bin", exe), path.join(home, ".npm-global", "bin", exe));
+  return out;
 }
 
 const looksLikePath = (p) => path.isAbsolute(p) || p.includes("/") || p.includes("\\");
