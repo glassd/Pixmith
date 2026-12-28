@@ -12,7 +12,7 @@ test("settings passed to the Codex command line are validated, and rejects are r
   assert.equal(config.codexModel, null, "an unsafe model name never reaches the command line");
   assert.equal(config.codexEffort, "low");
   assert.equal(config.creditsPolicy, "ask", "an unknown credits policy falls back to asking");
-  assert.equal(config.sandbox, "workspace-write", "an unknown sandbox mode falls back to workspace-write");
+  assert.equal(config.sandbox, "read-only", "an unknown sandbox mode falls back to read-only");
   assert.equal(configWarnings.length, 3);
   assert.ok(
     configWarnings.some((w) => /PIXMITH_CODEX_MODEL="bad model; rm -rf" is not a valid value and was ignored/.test(w)),
