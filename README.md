@@ -119,7 +119,10 @@ Pixmith runs on **macOS, Windows, and Linux**.
 
 Pixmith auto-detects the Codex binary in the common per-OS install locations and
 otherwise falls back to whatever `codex` is on your `PATH`. If auto-detection
-misses, set `CODEX_BIN` to the absolute path. To locate it:
+misses, set `CODEX_BIN` to the absolute path. A Codex installed with `npm install -g @openai/codex`
+under nvm, fnm or Volta (or in `~/.npm-global`) is found too, newest Node version first: an app
+started from the Dock does not get your shell's `PATH`, so those folders are checked by name.
+To locate it:
 
 | OS      | Find it with             | Typical location                                                        |
 |---------|--------------------------|-------------------------------------------------------------------------|

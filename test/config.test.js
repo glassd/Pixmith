@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { normalizeSize, resolveCodexBin, SIZE_LIMITS, config } from "../src/config.js";
+import path from "node:path";
+
+import { normalizeSize, resolveCodexBin, SIZE_LIMITS, config, versionManagerCandidates } from "../src/config.js";
 
 test("config.version matches package.json", async () => {
   const { default: pkg } = await import("../package.json", { with: { type: "json" } });
@@ -136,4 +138,21 @@ test("finishGraceMs: up to 8s, and never lets a call exceed 58s in total", () =>
   assert.equal(at(45_000), 8000);
   assert.equal(at(55_000), 3000);
   assert.equal(at(60_000), 0);
+});
+
+test("versionManagerCandidates: nvm versions newest first, then volta and npm-global", () => {
+  const home = path.resolve("/home/me");
+  const nvm = path.join(home, ".nvm", "versions", "node");
+  const readdir = (dir) => {
+    if (dir === nvm) return ["v20.20.2", "v9.1.0", "v22.22.2"];
+    throw new Error("ENOENT");
+  };
+  const exe = process.platform === "win32" ? "codex.cmd" : "codex";
+  assert.deepEqual(versionManagerCandidates(home, {}, readdir), [
+    path.join(nvm, "v22.22.2", "bin", exe),
+    path.join(nvm, "v20.20.2", "bin", exe),
+    path.join(nvm, "v9.1.0", "bin", exe),
+    path.join(home, ".volta", "bin", exe),
+    path.join(home, ".npm-global", "bin", exe),
+  ]);
 });
