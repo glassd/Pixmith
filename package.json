@@ -29,6 +29,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "setup": "node scripts/setup.js",
     "start": "node src/index.js",
     "smoke": "node scripts/smoke-test.js",
     "test": "node scripts/run-tests.js",
